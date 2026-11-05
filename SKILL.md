@@ -5,15 +5,19 @@ description: Generate, test, validate, debug, and safely run the local subtitle 
 
 # Subtitle Plugin
 
-Use this skill for the local project:
-
-`C:\Users\Administrator\Documents\Codex\2026-06-16\files-mentioned-by-the-user-codex\script_forced_aligner`
+Use the bundled engine at `engine/` relative to this `SKILL.md`. Resolve the skill folder dynamically; never assume a Windows username. A legacy external engine may be used only when the user explicitly supplies its path.
 
 ## Core Contract
 
 - Treat the source script as the only subtitle text source.
 - Treat ASR as timing input only.
+- Build an effective spoken script before alignment. It is the source script after spoken-column extraction, structural markup removal, verified term normalization, and explicitly confirmed unspoken exclusions. ASR must never delete script text automatically.
+- Audit every removal. Structural removals belong in `script_removed_lines.json`; the effective script and its SHA256 belong in `effective_spoken_script.txt` and `effective_script_report.json`. If an unspoken passage is removed after listening, record the exact source text and reason in the job record before generation.
+- Before generation, audit brand, product, model, organization, person, software, protocol, and technical terms. Use the spelling and capitalization from the owner/manufacturer's official primary source when available, then add the verified spelling as `canonical` and observed variants as `aliases` in the terms YAML used for that job. A verified canonical spelling may intentionally normalize the source script; record it in `term_normalization_report.json`.
+- Use Chinese subtitle spacing: remove spaces only at Chinese-to-Latin/number/percent and Latin/number/percent-to-Chinese boundaries. Preserve spaces inside canonical professional terms such as `Model Y` and `SU7 Ultra`, and preserve meaningful all-Latin phrases such as `Alex and Ilya`.
 - Keep preprocessing structural: clean titles/markup and preserve explicit clause boundaries, but do not hard-cut an unknown phrase at an arbitrary character.
+- Use source punctuation as segmentation evidence before removing it from displayed subtitle text. Preserve punctuation that is part of an official term or value, such as `GPT-4`, `Web2.0`, `华特·迪士尼`, and `17%`.
+- Treat 15 displayed characters as the default target, not an unconditional hard cut. Prefer a safe semantic boundary at or before 15; if none exists, keep the grammatical phrase intact, allow the semantic soft limit, and emit `semantic_over_max_chars` for review.
 - If no verified semantic boundary exists, prefer one overlong subtitle with a warning over a broken word or incomplete grammatical phrase.
 - Enforce text conservation: after intentional title/markup/punctuation cleanup, concatenated subtitle text must equal the cleaned source text; never silently drop an untimed subtitle.
 - Never claim success from logs alone; inspect the actual target `.srt` file on disk.
@@ -24,29 +28,33 @@ Use this skill for the local project:
 ## Standard Flow
 
 1. Read the symptom and identify the bug category.
-2. Inspect `debug/script_preprocessed.txt`, `debug/subtitle_segments.json`, and the target `.srt`.
-3. Fix `src/script_preprocessor.py` if the issue exists in preprocessed text.
-4. Fix `src/sentence_splitter.py` or `src/subtitle_builder.py` if the issue appears only after splitting.
-5. Add regression tests for a newly found bug category.
-6. Run regressions:
+2. Identify the authoritative spoken content. For a recognized storyboard table, use only a spoken column such as `文案`, `口播`, `旁白`, `字幕`, `台词`, or `逐字稿`; exclude shot notes, assets, links, comments, and operating instructions. For an ordinary prose document, use the body text.
+3. Inspect the source for professional terms and verify their canonical spelling against an official primary source. Build or update the terms YAML for the job before generation; do not rely on whichever capitalization happens to appear most often in the draft.
+4. Inspect `debug/effective_spoken_script.txt`, `debug/effective_script_report.json`, `debug/script_preprocessed.txt`, `debug/subtitle_segments.json`, and the target `.srt`.
+5. Fix `src/io_loader.py` or `src/script_preprocessor.py` if the issue exists in extracted or preprocessed text.
+6. Fix `src/sentence_splitter.py` or `src/subtitle_builder.py` if the issue appears only after splitting.
+7. Add regression tests for a newly found bug category, including exact canonical spelling and spacing when relevant.
+8. Run regressions:
 
 ```powershell
 $env:PYTHONIOENCODING='utf-8'
-& 'C:\Users\Administrator\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m unittest tests.test_sentence_splitter_regressions tests.test_script_preprocessor_regressions tests.test_resolve_integration
+Set-Location '<SUBTITLE_PLUGIN_SKILL_DIR>\engine'
+& '<PYTHON_EXE>' -m unittest discover -s tests -p 'test_*.py'
 ```
 
-7. Run compile checks:
+9. Run compile checks:
 
 ```powershell
 $env:PYTHONPYCACHEPREFIX = Join-Path $env:TEMP 'subtitle_pycache_check'
-& 'C:\Users\Administrator\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m py_compile main.py src\script_preprocessor.py src\sentence_splitter.py src\subtitle_builder.py src\resolve_integration.py
+Set-Location '<SUBTITLE_PLUGIN_SKILL_DIR>\engine'
+& '<PYTHON_EXE>' -m py_compile main.py src\io_loader.py src\script_preprocessor.py src\sentence_splitter.py src\subtitle_builder.py src\resolve_integration.py
 ```
 
-8. Run the real pipeline with a unique filename inside `work`.
-9. Inspect the real candidate SRT: existence, size, modification time, SHA256, subtitle count, corrected phrases, bad fragments, non-positive durations, overlaps, duplicates, and abnormal reading speed.
-10. Require diagnosis `PASS` before automatic Resolve import. Copy only the verified final SRT to the project directory and remove superseded plugin-generated versions there.
-11. If Resolve is running, import the final SRT with `scripts/import_to_resolve.py`.
-12. Report the final path, size, subtitle count, diagnosis, hash, checked snippets, and Resolve import status.
+10. Run the real pipeline with a unique filename inside `work`.
+11. Inspect the real candidate SRT: existence, size, modification time, SHA256, subtitle count, text conservation against the effective spoken script, confirmed removals, over-15 warnings, corrected phrases, bad fragments, non-positive durations, overlaps, duplicates, abnormal reading speed, canonical term consistency, and forbidden Chinese-boundary spaces.
+12. Require diagnosis `PASS` before automatic Resolve import. Copy only the verified final SRT to the project directory and remove superseded plugin-generated versions there.
+13. If Resolve is running, import the final SRT to the active timeline with `scripts/import_to_resolve.py`.
+14. Report the final path, size, subtitle count, diagnosis, hash, checked snippets, any reviewed over-15 lines, and Resolve import status.
 
 ## Required Real-File Checks
 
@@ -57,9 +65,14 @@ Before delivery or Resolve import, verify:
 - Modification time matches the current run.
 - Displayed samples come from the final SRT.
 - `diagnose_report.json` says `PASS` with no drift risk blocks.
+- Concatenated final subtitle text exactly matches the cleaned effective spoken script; compare against the effective script, not the untouched source document.
+- Every removed source passage is visible in an audit file. There are no ASR-driven silent deletions.
+- Lines over the 15-character target are accepted only when marked for semantic review and confirmed to have no safer boundary.
 - There are no non-positive durations, overlaps, consecutive duplicate texts, or known bad splits.
 - No boundary leaves an incomplete modal/adverb phrase such as `需要 / 同时...` or `共同 / 完成...`.
 - Every cleaned short spoken line is present in the final SRT, including title-like speech and spaces inside unknown English phrases.
+- Every verified professional term uses one canonical spelling and capitalization; aliases and mixed-case variants are absent from the final SRT.
+- No spaces remain at Chinese-to-English/number/percent or English/number/percent-to-Chinese boundaries. Spaces required inside a canonical professional term remain present.
 - If any non-empty subtitle lacks timing, stop delivery instead of writing a partial SRT.
 
 ## DaVinci Resolve Auto-Import
@@ -68,19 +81,21 @@ After all checks pass, run:
 
 ```powershell
 $env:PYTHONIOENCODING='utf-8'
-& 'C:\Users\Administrator\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' `
-  'C:\Users\Administrator\.codex\skills\subtitle-plugin\scripts\import_to_resolve.py' `
+& '<PYTHON_EXE>' `
+  '<SUBTITLE_PLUGIN_SKILL_DIR>\scripts\import_to_resolve.py' `
   '<FINAL_SRT_PATH>' --expected-count <SUBTITLE_COUNT>
 ```
 
 The importer must:
 
 - connect to the running Resolve instance and active project/timeline;
-- import the SRT into the current Media Pool folder, select it, and switch to the Edit page;
+- import the SRT into the current Media Pool folder, select it, switch to the Edit page, and append it to the active timeline;
 - refresh the existing Media Pool item when that final filename changed; if Resolve cannot replace an SRT item, delete that same Media Pool item and reimport the verified final file without leaving duplicates;
+- snapshot every subtitle track before and after append, and claim timeline placement only when the total subtitle item count increases;
+- report the detected destination subtitle track and added item count; if append returns without a measurable subtitle-track delta, stop and warn the user to inspect the timeline before retrying;
 - treat import failure as a handoff failure, not SRT generation failure.
 
-Resolve 21's documented API cannot append an external SRT Media Pool item to a subtitle track. Never claim automatic timeline placement. Tell the user to drag the selected subtitle onto the subtitle track. If Resolve is unavailable, keep the verified SRT and report that import was skipped or failed.
+Resolve decides which subtitle track receives an appended SRT. Never claim that a requested track or style was preserved unless the before/after snapshot proves it. If Resolve is unavailable, keep the verified SRT and report that import was skipped or failed. Use `--media-pool-only` only when the user explicitly requests manual timeline placement.
 
 ## Recurring Bug Categories
 

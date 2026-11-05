@@ -1,0 +1,6 @@
+language: zh
+mode: debug
+max_chars: 15
+min_chars: 4
+offset: 0.0
+debug_dir: debug

@@ -1,0 +1,9 @@
+terms:
+  - canonical: "DJI"
+    aliases: ["大疆", "D J I", "d j i", "dee jay eye", "DJ I"]
+    duration_weight: 3
+    token_type: "term"
+  - canonical: "OpenAI"
+    aliases: ["open ai", "Open A I", "欧喷AI"]
+    duration_weight: 3
+    token_type: "term"

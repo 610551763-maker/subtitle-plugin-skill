@@ -1,0 +1,261 @@
+terms:
+  - canonical: "Cybercab"
+    aliases:
+      - "cybercab"
+      - "CyberCab"
+      - "CYBERCAB"
+      - "Cyber Cab"
+      - "cyber cab"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "SU7 Ultra"
+    aliases:
+      - "SU7Ultra"
+      - "SU7 ultra"
+      - "su7 ultra"
+      - "su7ultra"
+      - "小米SU7 Ultra"
+      - "小米SU7Ultra"
+      - "小米 su7 ultra"
+    duration_weight: 4
+    token_type: "term"
+
+  - canonical: "SU7"
+    aliases:
+      - "su7"
+      - "小米SU7"
+      - "小米 su7"
+    duration_weight: 2
+    token_type: "term"
+
+  - canonical: "Ultra"
+    aliases:
+      - "ultra"
+      - "Ultra"
+    duration_weight: 2
+    token_type: "term"
+
+  - canonical: "YU7 GT"
+    aliases:
+      - "YU7GT"
+      - "YU7 gt"
+      - "yu7 gt"
+      - "yu7gt"
+      - "小米YU7 GT"
+      - "小米YU7GT"
+      - "小米 yu7 gt"
+      - "Y U 7 G T"
+    duration_weight: 4
+    token_type: "term"
+
+  - canonical: "YU7"
+    aliases:
+      - "yu7"
+      - "小米YU7"
+      - "小米 yu7"
+    duration_weight: 2
+    token_type: "term"
+
+  - canonical: "GT"
+    aliases:
+      - "gt"
+      - "G T"
+      - "g t"
+    duration_weight: 2
+    token_type: "term"
+
+  - canonical: "DJI"
+    aliases:
+      - "dji"
+      - "D J I"
+      - "d j i"
+      - "DJ I"
+      - "大疆"
+      - "dee jay eye"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "HarmonyOS"
+    aliases:
+      - "Harmony OS"
+      - "harmonyos"
+      - "harmony os"
+      - "harmony o s"
+      - "鸿蒙OS"
+      - "鸿蒙"
+      - "哈莫尼OS"
+    duration_weight: 4
+    token_type: "term"
+
+  - canonical: "OpenAI"
+    aliases:
+      - "open ai"
+      - "Open A I"
+      - "openai"
+      - "欧喷AI"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "Anthropic"
+    aliases:
+      - "anthropic"
+      - "Anthorpeak"
+      - "anthorpeak"
+    duration_weight: 4
+    token_type: "term"
+
+  - canonical: "Claude"
+    aliases:
+      - "claude"
+      - "Cluade"
+      - "Cloud"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "Dario"
+    aliases:
+      - "dario"
+      - "Daryl"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "Daniela"
+    aliases:
+      - "daniela"
+      - "Danyla"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "MCP"
+    aliases:
+      - "mcp"
+      - "M C P"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "SBF"
+    aliases:
+      - "sbf"
+      - "S B F"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "FTX"
+    aliases:
+      - "ftx"
+      - "F T X"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "DeepMind"
+    aliases:
+      - "deepmind"
+      - "Deep Mind"
+      - "deep mind"
+      - "DeepM ind"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "AlphaGo"
+    aliases:
+      - "alphago"
+      - "Alpha Go"
+      - "alpha go"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "Transformer"
+    aliases:
+      - "transformer"
+      - "Trans former"
+    duration_weight: 4
+    token_type: "term"
+
+  - canonical: "ChatGPT"
+    aliases:
+      - "chatgpt"
+      - "Chat GPT"
+      - "chat gpt"
+    duration_weight: 4
+    token_type: "term"
+
+  - canonical: "GPT-4"
+    aliases:
+      - "gpt4"
+      - "GPT4"
+      - "gpt 4"
+      - "g p t 4"
+      - "gpt four"
+      - "GPT four"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "Web2.0"
+    aliases:
+      - "web2.0"
+      - "web 2.0"
+      - "web two point zero"
+      - "web二点零"
+    duration_weight: 4
+    token_type: "term"
+
+  - canonical: "iPhone"
+    aliases:
+      - "iphone"
+      - "I Phone"
+      - "i phone"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "F1"
+    aliases:
+      - "f1"
+      - "F 1"
+      - "Formula 1"
+      - "formula one"
+    duration_weight: 2
+    token_type: "term"
+
+  - canonical: "ABS"
+    aliases:
+      - "abs"
+      - "A B S"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "SRS"
+    aliases:
+      - "srs"
+      - "S R S"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "ADAS"
+    aliases:
+      - "adas"
+      - "A D A S"
+    duration_weight: 4
+    token_type: "term"
+
+  - canonical: "AEB"
+    aliases:
+      - "aeb"
+      - "A E B"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "NOA"
+    aliases:
+      - "noa"
+      - "N O A"
+    duration_weight: 3
+    token_type: "term"
+
+  - canonical: "LiDAR"
+    aliases:
+      - "lidar"
+      - "Lidar"
+      - "激光雷达"
+    duration_weight: 3
+    token_type: "term"

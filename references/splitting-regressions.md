@@ -2,6 +2,14 @@
 
 Use this checklist when validating subtitle line breaks.
 
+## Default Length Policy
+
+- Target at most 15 displayed characters per subtitle.
+- This is a semantic soft target, not permission to cut at character 15.
+- Prefer a verified clause or phrase boundary at or before the target.
+- If no safe boundary exists, retain the complete phrase, emit `semantic_over_max_chars`, and review it in the final real-file check.
+- Length-only postprocessing must not change source-token order or the alignment timeline.
+
 ## Must Not Split Inside These Categories
 
 - Professional terms and brand/model names:
@@ -19,6 +27,20 @@ Use this checklist when validating subtitle line breaks.
 - Unknown Chinese compounds and grammatical phrases:
   - never split a word by character count, such as `复杂道 / 路环境` or `部 / 署效率`
   - keep modal/adverb phrases attached to their predicates, such as `团队需要同时解决...` and `共同完成...`
+
+## Terminology and Spacing Before Splitting
+
+- Verify professional names against an official primary source and normalize every alias to one canonical spelling before tokenization or splitting.
+- Treat verified professional terms as indivisible protected tokens.
+- Remove spaces only where Chinese touches Latin letters, Arabic numerals, or `%`, in either direction: `体验 Cybercab 的` becomes `体验Cybercab的`, and `跑 30 单` becomes `跑30单`.
+- Preserve spaces inside canonical terms such as `Model Y` and `SU7 Ultra`. Preserve meaningful all-Latin phrases rather than collapsing words together.
+- Use punctuation to discover boundaries before display punctuation is removed. Preserve punctuation internal to canonical terms and numeric values.
+
+## Source Content Before Splitting
+
+- When a Markdown or Word storyboard contains a recognized spoken column (`文案`, `口播`, `旁白`, `字幕`, `台词`, or `逐字稿`), treat that column as authoritative and exclude shot notes, links, images, and instructions.
+- Write the extracted result to `effective_spoken_script.txt` and audit structural removals separately.
+- Never infer an unspoken deletion from weak ASR matching alone.
 
 ## Bad Fragment Patterns
 
@@ -67,6 +89,7 @@ For every newly found bug category:
 - Include a negative assertion for the exact bad fragment.
 - Re-run the real pipeline and inspect the target `.srt`.
 - Compare the concatenated segment/SRT text with the cleaned source text and require exact character conservation after intentional normalization.
+- Assert that every verified term appears only in canonical form and that forbidden Chinese-boundary spaces are absent.
 
 ## Final Response Checklist
 
@@ -79,4 +102,3 @@ Always include:
 - SHA256 hash.
 - Corrected snippets copied from the actual target `.srt`.
 - Known bad fragments checked as absent.
-
