@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import re
+
 from pathlib import Path
 from typing import Any
 
 from .forced_aligner import expand_asr_words_for_debug
+from .job_inputs import sha256_file
 from .term_manager import TermManager
 from .utils import write_json
 
@@ -41,6 +44,7 @@ def run_diagnosis(
     warning_reasons = _warning_reasons(flags)
     report = {
         "status": conclusion,
+        "srt_sha256": sha256_file(srt_path) if Path(srt_path).is_file() else None,
         "conclusion": conclusion,
         "fail_reasons": fail_reasons,
         "warning_reasons": warning_reasons,
@@ -150,7 +154,7 @@ def _build_summary(
     alignment_score = alignment_debug.get("alignment_score", {}) if isinstance(alignment_debug, dict) else {}
     term_result = _term_preserve_result(timeline, expanded_asr_tokens, terms)
     srt_file_size = Path(srt_path).stat().st_size if Path(srt_path).exists() else 0
-    bad_split_counts = _bad_split_counts(subtitle_segments)
+    bad_split_counts = _bad_split_counts(srt_entries or subtitle_segments)
     over_target_segment_count = sum(
         1
         for item in subtitle_segments
@@ -451,6 +455,12 @@ def _broken_term_segment_count(texts: list[str]) -> int:
 def _semantic_phrase_broken_count(texts: list[str]) -> int:
     count = 0
     for left, right in zip(texts, texts[1:]):
+        if (left.endswith("的") and right.startswith("同时")) or (
+            left.endswith(("副总统", "总统", "总理", "首相", "部长"))
+            and ("邀请" in left or "当时" in left)
+            and re.match(r"(?:的)?[一-鿿]{2,5}来", right)
+        ):
+            count += 1
         if any(left.endswith(prefix) and right.startswith("的" + noun) for prefix in ("特殊", "真正", "最终", "关键", "复杂", "极端", "普通", "死亡", "完整") for noun in ("名字", "原因", "结果", "技术", "路况", "天气", "马路", "弯道", "车型名", "意义")):
             count += 1
         if right in _BAD_DE_SUFFIXES:

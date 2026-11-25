@@ -1,21 +1,27 @@
 param(
     [string]$Destination = (Join-Path $env:USERPROFILE '.codex\skills\subtitle-plugin'),
-    [string]$ArchiveUrl = 'https://github.com/610551763-maker/subtitle-plugin-skill/archive/refs/heads/main.zip'
+    [string]$ArchiveUrl = 'https://github.com/610551763-maker/subtitle-plugin-skill/archive/refs/heads/main.zip',
+    [string]$LocalArchive
 )
 
 $ErrorActionPreference = 'Stop'
-$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$stamp = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $parent = Split-Path -Parent $Destination
+$backupRoot = Join-Path (Split-Path -Parent $parent) 'subtitle-plugin-backups'
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("subtitle-plugin-update-" + [guid]::NewGuid().ToString('N'))
 $archivePath = Join-Path $tempRoot 'source.zip'
 $expandedPath = Join-Path $tempRoot 'expanded'
-$stagingPath = Join-Path $parent ("subtitle-plugin.update-" + $stamp)
-$backupPath = Join-Path $parent ("subtitle-plugin.backup-" + $stamp)
+$stagingPath = Join-Path $backupRoot ("subtitle-plugin.update-" + $stamp)
+$backupPath = Join-Path $backupRoot ("subtitle-plugin.backup-" + $stamp)
 $destinationMoved = $false
 
 try {
-    New-Item -ItemType Directory -Force -Path $tempRoot, $expandedPath, $parent | Out-Null
-    Invoke-WebRequest -UseBasicParsing -Uri $ArchiveUrl -OutFile $archivePath
+    New-Item -ItemType Directory -Force -Path $tempRoot, $expandedPath, $parent, $backupRoot | Out-Null
+    if ($LocalArchive) {
+        Copy-Item -LiteralPath $LocalArchive -Destination $archivePath
+    } else {
+        Invoke-WebRequest -UseBasicParsing -Uri $ArchiveUrl -OutFile $archivePath
+    }
     Expand-Archive -LiteralPath $archivePath -DestinationPath $expandedPath -Force
 
     $sourceRoot = Get-ChildItem -LiteralPath $expandedPath -Directory |
@@ -38,11 +44,9 @@ try {
         Move-Item -LiteralPath $Destination -Destination $backupPath
         $destinationMoved = $true
     }
-    Move-Item -LiteralPath $stagingPath -Destination $Destination
-
     if ($destinationMoved) {
         $oldConfig = Join-Path $backupPath 'engine\config'
-        $newConfig = Join-Path $Destination 'engine\config'
+        $newConfig = Join-Path $stagingPath 'engine\config'
         if (Test-Path -LiteralPath (Join-Path $oldConfig 'terms.yaml')) {
             Copy-Item -LiteralPath (Join-Path $oldConfig 'terms.yaml') -Destination (Join-Path $newConfig 'terms.user-backup.yaml') -Force
         }
@@ -50,6 +54,7 @@ try {
             Copy-Item -LiteralPath (Join-Path $oldConfig 'anchors.yaml') -Destination (Join-Path $newConfig 'anchors.user-backup.yaml') -Force
         }
     }
+    Move-Item -LiteralPath $stagingPath -Destination $Destination
 
     $version = (Get-Content -Raw -LiteralPath (Join-Path $Destination 'VERSION')).Trim()
     Write-Host "字幕插件已更新到 $version"

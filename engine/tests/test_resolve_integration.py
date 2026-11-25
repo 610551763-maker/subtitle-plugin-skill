@@ -180,6 +180,24 @@ class ResolveIntegrationTests(unittest.TestCase):
             path.write_bytes(b"stub")
             self.assertEqual(find_fuscript(path), path.resolve())
 
+    def test_partial_track_count_is_not_a_success(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_dir:
+            srt = Path(raw_dir) / "final.srt"
+            srt.write_text("1\n00:00:00,000 --> 00:00:01,000\none\n\n2\n00:00:01,000 --> 00:00:02,000\ntwo\n", encoding="utf-8")
+            bridge = Path(raw_dir) / "fuscript.exe"
+            bridge.touch()
+
+            def runner(args, **kwargs):
+                self.assertEqual(args[4:8], ["2", "target project", "target timeline", "0"])
+                return subprocess.CompletedProcess(
+                    args, 0, 'CODEX_RESOLVE_JSON:{"success":true,"timeline_appended":true,"added_subtitle_items":1}', ""
+                )
+
+            with self.assertRaisesRegex(ResolveIntegrationError, "预期 2 条，实测 1 条"):
+                import_srt_to_resolve_media_pool(srt, fuscript_path=bridge, append_to_timeline=True,
+                                                 expected_project="target project", expected_timeline="target timeline",
+                                                 runner=runner)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import math
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 EMPTY_SRT_ERROR = "没有生成任何字幕，请检查稿件读取、ASR word_timestamps、char_timeline 和 subtitle_builder。"
@@ -14,7 +16,7 @@ def write_srt(path: str | Path, subtitles: list[dict[str, object]], min_gap: flo
         subtitle
         for subtitle in subtitles
         if str(subtitle.get("text") or "").strip()
-        and (subtitle.get("start") is None or subtitle.get("end") is None)
+        and not _valid_bounds(subtitle)
     ]
     if untimed:
         samples = " / ".join(str(item.get("text") or "") for item in untimed[:3])
@@ -22,6 +24,8 @@ def write_srt(path: str | Path, subtitles: list[dict[str, object]], min_gap: flo
     srt_subtitles = prepare_srt_subtitles(subtitles, min_gap=min_gap)
     if not srt_subtitles:
         raise ValueError(EMPTY_SRT_ERROR)
+    if any(not _valid_bounds(subtitle) for subtitle in srt_subtitles):
+        raise ValueError(UNTIMED_SUBTITLE_ERROR)
     blocks = []
     for index, subtitle in enumerate(srt_subtitles, start=1):
         blocks.append(
@@ -33,8 +37,23 @@ def write_srt(path: str | Path, subtitles: list[dict[str, object]], min_gap: flo
                 ]
             )
         )
-    output.write_text("\n\n".join(blocks) + ("\n" if blocks else ""), encoding="utf-8")
+    temporary = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write("\n\n".join(blocks) + "\n")
+        temporary.replace(output)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
     return output
+
+
+def _valid_bounds(subtitle: dict[str, object]) -> bool:
+    if subtitle.get("start") is None or subtitle.get("end") is None:
+        return False
+    start, end = float(subtitle["start"]), float(subtitle["end"])
+    return math.isfinite(start) and math.isfinite(end) and 0 <= start and round(end * 1000) > round(start * 1000)
 
 
 def prepare_srt_subtitles(subtitles: list[dict[str, object]], min_gap: float = 0.02) -> list[dict[str, Any]]:

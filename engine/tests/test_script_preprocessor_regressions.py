@@ -202,7 +202,7 @@ class ScriptPreprocessorRegressionTest(unittest.TestCase):
         text = "那么多维修标准的起草名单里，都有它(70多项，还在增加)"
         result = preprocess_script(text, TERMS, enabled=True, max_chars=16)
         self.assertEqual(result.preprocessed_text.replace("\n", ""), "那么多维修标准的起草名单里都有它")
-        self.assertEqual(result.removed_lines, [])
+        self.assertEqual(result.removed_lines[0]["line"], "(70多项，还在增加)")
 
     def test_punctuation_guides_boundaries_before_display_cleanup(self) -> None:
         text = "这是第一段已经表达完整的内容，接下来是第二段同样完整的内容。"

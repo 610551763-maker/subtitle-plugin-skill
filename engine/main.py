@@ -12,6 +12,7 @@ from src.char_timeline import build_char_timeline
 from src.diagnose import run_diagnosis
 from src.forced_aligner import align_script_to_asr_with_anchors, expand_asr_words_for_debug
 from src.io_loader import load_script
+from src.job_inputs import apply_exclusions, diagnosis_allows_import, load_timing_cache, sha256_file
 from src.path_utils import get_resource_path
 from src.report_writer import build_report, write_report
 from src.script_preprocessor import PreprocessResult, preprocess_script
@@ -37,9 +38,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", default="output.srt", help="Output SRT path")
     parser.add_argument("--terms", default="config/terms.yaml", help="Terms YAML path")
     parser.add_argument("--anchors", default=None, help="Optional manual anchors YAML path")
-    parser.add_argument("--report", default="report.html", help="Report output path: .html or .json")
-    parser.add_argument("--char-json", default="char_timeline.json", help="char_timeline JSON path")
-    parser.add_argument("--asr-json", default="asr_raw.json", help="ASR raw JSON path with word timestamps")
+    parser.add_argument("--report", help="Report output path; defaults under --debug-dir")
+    parser.add_argument("--char-json", help="Character timeline output path")
+    parser.add_argument("--asr-json", help="ASR JSON output path (not an input)")
+    parser.add_argument("--asr-cache-in", help="Reuse verified word timings from a previous run")
+    parser.add_argument("--confirmed-exclusions", help="JSON list with exact source text and reason for each reviewed removal")
+    parser.add_argument("--accept-length-warning", action="store_true", help="Allow explicitly reviewed length-only warnings for Resolve import")
+    parser.add_argument("--expected-project", default="", help="Expected Resolve project")
+    parser.add_argument("--expected-timeline", default="", help="Expected Resolve timeline")
     parser.add_argument("--mode", choices=["accurate", "fallback", "debug"], default="debug")
     parser.add_argument("--language", default="zh")
     parser.add_argument("--asr-engine", choices=["auto", "whisperx", "faster-whisper"], default="faster-whisper")
@@ -141,6 +147,8 @@ def main() -> None:
             report_path=args.report,
             char_json_path=args.char_json,
             asr_json_path=args.asr_json,
+            asr_cache_in=args.asr_cache_in,
+            exclusions_path=args.confirmed_exclusions,
             batch_size=args.batch_size,
             vad_filter=not args.no_vad_filter,
             allow_segment_fallback=args.allow_segment_fallback,
@@ -158,7 +166,7 @@ def main() -> None:
         raise SystemExit(1)
     _print_pipeline_result(result)
     if args.import_resolve:
-        _import_pipeline_output_to_resolve(result)
+        _import_pipeline_output_to_resolve(result, args.accept_length_warning, args.expected_project, args.expected_timeline)
 
 
 def run_pipeline(
@@ -174,11 +182,11 @@ def run_pipeline(
     language: str = "zh",
     terms_path: str = "config/terms.yaml",
     anchors_path: str | None = None,
-    report_path: str = "report.html",
-    char_json_path: str = "char_timeline.json",
-    asr_json_path: str = "asr_raw.json",
-    diagnose_json_path: str = "diagnose_report.json",
-    diagnose_html_path: str = "diagnose_report.html",
+    report_path: str | None = None,
+    char_json_path: str | None = None,
+    asr_json_path: str | None = None,
+    diagnose_json_path: str | None = None,
+    diagnose_html_path: str | None = None,
     batch_size: int = 8,
     vad_filter: bool = True,
     allow_segment_fallback: bool = False,
@@ -188,19 +196,29 @@ def run_pipeline(
     debug_dir: str = "debug",
     script_preprocess: bool = True,
     log: Callable[[str], None] | None = None,
+    asr_cache_in: str | None = None,
+    exclusions_path: str | None = None,
 ) -> dict[str, object]:
     logger = log or (lambda message: None)
     base_dir = Path(__file__).resolve().parent
     resolved_terms_path = _resolve_project_path(base_dir, terms_path)
     resolved_anchors_path = _resolve_optional_project_path(base_dir, anchors_path)
     output_file = Path(output_path)
-    if output_file.exists():
-        output_file.unlink()
+    job = Path(debug_dir)
+    report_path = report_path or str(job / "report.html")
+    char_json_path = char_json_path or str(job / "char_timeline.json")
+    asr_json_path = asr_json_path or str(job / "asr_raw.json")
+    diagnose_json_path = diagnose_json_path or str(job / "diagnose_report.json")
+    diagnose_html_path = diagnose_html_path or str(job / "diagnose_report.html")
+    if asr_cache_in and Path(asr_cache_in).resolve() in {Path(asr_json_path).resolve(), (job / "asr_raw.json").resolve()}:
+        raise ValueError("ASR cache input and output must be different; use a fresh --debug-dir.")
 
     logger("正在读取 terms")
     terms = TermManager.from_yaml(resolved_terms_path)
     logger("正在读取稿件")
-    raw_script = load_script(script_path)
+    source = load_script(script_path)
+    raw_script, exclusions = apply_exclusions(source, exclusions_path)
+    write_json(job / "source_exclusions.json", {"input_sha256": sha256_file(script_path), "exclusions": exclusions})
     if not raw_script.strip():
         ensure_dir(debug_dir)
         write_text(Path(debug_dir) / "cleaned_script.txt", "")
@@ -235,7 +253,8 @@ def run_pipeline(
     logger("正在检查音频")
     audio_info = inspect_audio(audio_path)
     logger("正在识别配音")
-    asr_raw = transcribe_audio(
+    audio_sha256 = sha256_file(audio_path)
+    asr_raw = load_timing_cache(asr_cache_in, audio_sha256, language) if asr_cache_in else transcribe_audio(
         audio_path,
         mode=mode,
         language=language,
@@ -247,6 +266,7 @@ def run_pipeline(
         vad_filter=vad_filter,
         allow_segment_fallback=allow_segment_fallback,
     )
+    asr_raw["audio_sha256"] = audio_sha256
     asr_words_expanded = expand_asr_words_for_debug(asr_raw, terms)
     if not asr_raw.get("words"):
         logger("ASR 没有返回 word_timestamps，停止生成字幕")
@@ -499,6 +519,7 @@ def run_asr_test(
         vad_filter=False,
         allow_segment_fallback=allow_segment_fallback,
     )
+    asr_raw["audio_sha256"] = sha256_file(audio_path)
     _write_asr_debug_outputs(Path(debug_dir), asr_raw)
     if not asr_raw.get("words") and not allow_segment_fallback:
         raise RuntimeError(str(asr_raw.get("message") or "faster-whisper 没有返回 word_timestamps，无法生成逐字时间轴"))
@@ -572,10 +593,11 @@ def _print_pipeline_result(result: dict[str, object]) -> None:
         _print_diagnose_result(diagnose_report)
 
 
-def _import_pipeline_output_to_resolve(result: dict[str, object]) -> None:
+def _import_pipeline_output_to_resolve(result: dict[str, object], accept_length_warning: bool = False,
+                                       expected_project: str = "", expected_timeline: str = "") -> None:
     status = str(result.get("diagnose_status") or "未开启")
-    if status != "PASS":
-        print(f"Resolve import skipped: diagnosis must be PASS (current: {status}).")
+    if not result.get("usable") or not diagnosis_allows_import(result.get("diagnose_report") or {}, accept_length_warning):
+        print(f"Resolve import skipped: unresolved diagnosis (current: {status}).")
         return
     from src.resolve_integration import ResolveIntegrationError, import_srt_to_resolve_media_pool
 
@@ -584,6 +606,8 @@ def _import_pipeline_output_to_resolve(result: dict[str, object]) -> None:
             str(result.get("output_path") or ""),
             expected_subtitle_count=int(result.get("subtitle_count") or 0),
             append_to_timeline=True,
+            expected_project=expected_project,
+            expected_timeline=expected_timeline,
         )
     except ResolveIntegrationError as exc:
         print(f"Resolve import failed: {exc}")

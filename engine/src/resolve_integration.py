@@ -42,12 +42,15 @@ def import_srt_to_resolve_media_pool(
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
     fuscript_path: str | Path | None = None,
     append_to_timeline: bool = False,
+    expected_project: str = "",
+    expected_timeline: str = "",
+    retry_existing_media: bool = False,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> ResolveImportResult:
     """Import a verified SRT and optionally append it to the active timeline.
 
     Timeline placement is considered successful only when a before/after
-    subtitle-track snapshot proves that at least one subtitle item was added.
+    subtitle-track snapshot contains the expected number of new subtitle items.
     """
 
     srt = Path(srt_path).expanduser().resolve()
@@ -61,7 +64,8 @@ def import_srt_to_resolve_media_pool(
     bridge_file = _write_bridge_script()
     try:
         completed = runner(
-            [str(fuscript), str(bridge_file), str(srt), "1" if append_to_timeline else "0"],
+            [str(fuscript), str(bridge_file), str(srt), "1" if append_to_timeline else "0",
+             str(subtitle_count), expected_project, expected_timeline, "1" if retry_existing_media else "0"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -91,6 +95,11 @@ def import_srt_to_resolve_media_pool(
     added_subtitle_items = int(payload.get("added_subtitle_items") or 0)
     raw_target_track = payload.get("target_track_index")
     target_track_index = int(raw_target_track) if raw_target_track not in (None, "") else None
+    if append_to_timeline and (not timeline_appended or added_subtitle_items != subtitle_count):
+        raise ResolveIntegrationError(
+            f"SRT 已进入媒体池，但上轨未获核实（预期 {subtitle_count} 条，实测 {added_subtitle_items} 条）。"
+            "请检查时间线，避免重复导入。"
+        )
     if timeline_appended:
         track_label = f"字幕轨 {target_track_index}" if target_track_index else "字幕轨"
         message = f"字幕已导入达芬奇并追加到当前时间线（{track_label}，新增 {added_subtitle_items} 条）。"
@@ -207,6 +216,8 @@ def _bridge_error_message(code: str) -> str:
         "no_project": "达芬奇当前没有打开项目。",
         "no_timeline": "当前项目没有选中的时间线。",
         "no_media_pool": "无法访问当前项目的媒体池。",
+        "wrong_target": "达芬奇当前项目或时间线与预期不符，未导入。",
+        "existing_media": "媒体池已有同名或同路径字幕。请先核对时间线，避免重复导入。",
         "import_failed": "达芬奇未能导入 SRT，请检查文件路径和项目状态。",
         "append_failed": "SRT 已进入媒体池，但达芬奇未能把字幕追加到当前时间线。",
         "append_not_verified": "达芬奇执行了追加操作，但字幕轨前后没有检测到新增字幕。请先检查时间线，避免重复导入。",
@@ -249,6 +260,11 @@ end
 local timeline = project:GetCurrentTimeline()
 if timeline == nil then
   emit_failure("no_timeline")
+  return
+end
+if (arg[4] and arg[4] ~= "" and project:GetName() ~= arg[4])
+    or (arg[5] and arg[5] ~= "" and timeline:GetName() ~= arg[5]) then
+  emit_failure("wrong_target")
   return
 end
 local mediaPool = project:GetMediaPool()
@@ -296,16 +312,13 @@ if target == nil then
   target = imported[1]
   status = "imported"
 else
-  if target:ReplaceClip(srtPath) then
-    status = "updated"
-  elseif mediaPool:DeleteClips({target}) then
-    local reimported = mediaPool:ImportMedia({srtPath}) or {}
-    if #reimported == 0 then
-      emit_failure("import_failed")
-      return
-    end
-    target = reimported[1]
-    status = "reimported"
+  if appendToTimeline and arg[6] ~= "1" then
+    emit_failure("existing_media")
+    return
+  end
+  if not target:ReplaceClip(srtPath) and appendToTimeline then
+    emit_failure("existing_media")
+    return
   end
 end
 
@@ -330,11 +343,7 @@ if appendToTimeline then
       break
     end
   end
-  if addedSubtitleItems <= 0 then
-    emit_failure("append_not_verified")
-    return
-  end
-  timelineAppended = true
+  timelineAppended = addedSubtitleItems == tonumber(arg[3])
 end
 local mediaName = target:GetName() or ""
 local trackCount = timeline:GetTrackCount("subtitle") or 0

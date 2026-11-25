@@ -7,6 +7,8 @@ description: Generate, test, validate, debug, and safely run the local subtitle 
 
 Use the bundled engine at `engine/` relative to this `SKILL.md`. Resolve the skill folder dynamically; never assume a Windows username. A legacy external engine may be used only when the user explicitly supplies its path.
 
+On Windows prefer the private Python environment created in the [installation guide](README.md) at `%LOCALAPPDATA%\subtitle-plugin\venv\Scripts\python.exe`. Run generation in an isolated writable job directory; do not let reports land in the skill installation folder.
+
 ## Core Contract
 
 - Treat the source script as the only subtitle text source.
@@ -52,7 +54,7 @@ Set-Location '<SUBTITLE_PLUGIN_SKILL_DIR>\engine'
 
 10. Run the real pipeline with a unique filename inside `work`.
 11. Inspect the real candidate SRT: existence, size, modification time, SHA256, subtitle count, text conservation against the effective spoken script, confirmed removals, over-15 warnings, corrected phrases, bad fragments, non-positive durations, overlaps, duplicates, abnormal reading speed, canonical term consistency, and forbidden Chinese-boundary spaces.
-12. Require diagnosis `PASS` before automatic Resolve import. Copy only the verified final SRT to the project directory and remove superseded plugin-generated versions there.
+12. Copy only the verified final SRT to the project directory. Block handoff on drift, timing, text-conservation or boundary defects. If the only warning is `semantic_over_max_chars`, review each cue; approve only those without a better break.
 13. If Resolve is running, import the final SRT to the active timeline with `scripts/import_to_resolve.py`.
 14. Report the final path, size, subtitle count, diagnosis, hash, checked snippets, any reviewed over-15 lines, and Resolve import status.
 
@@ -64,7 +66,7 @@ Before delivery or Resolve import, verify:
 - Subtitle count is greater than 0.
 - Modification time matches the current run.
 - Displayed samples come from the final SRT.
-- `diagnose_report.json` says `PASS` with no drift risk blocks.
+- Read the diagnosis and match its SRT hash. No drift risk blocks or unresolved quality warnings; a reviewed length-only warning is permitted.
 - Concatenated final subtitle text exactly matches the cleaned effective spoken script; compare against the effective script, not the untouched source document.
 - Every removed source passage is visible in an audit file. There are no ASR-driven silent deletions.
 - Lines over the 15-character target are accepted only when marked for semantic review and confirmed to have no safer boundary.
@@ -83,21 +85,26 @@ After all checks pass, run:
 $env:PYTHONIOENCODING='utf-8'
 & '<PYTHON_EXE>' `
   '<SUBTITLE_PLUGIN_SKILL_DIR>\scripts\import_to_resolve.py' `
-  '<FINAL_SRT_PATH>' --expected-count <SUBTITLE_COUNT>
+  '<FINAL_SRT_PATH>' --expected-count <SUBTITLE_COUNT> --diagnosis '<DIAGNOSE_JSON>'
 ```
 
 The importer must:
 
 - connect to the running Resolve instance and active project/timeline;
 - import the SRT into the current Media Pool folder, select it, switch to the Edit page, and append it to the active timeline;
-- refresh the existing Media Pool item when that final filename changed; if Resolve cannot replace an SRT item, delete that same Media Pool item and reimport the verified final file without leaving duplicates;
-- snapshot every subtitle track before and after append, and claim timeline placement only when the total subtitle item count increases;
+- pass expected project and timeline names when known; never append to a known mismatched target;
+- stop when matching media already exists; use `--retry-existing-media` only after explicitly verifying this batch is not on the target timeline. Never delete Media Pool items as a fallback;
+- snapshot every subtitle track before and after append, and claim timeline placement only when the increase equals the validated SRT cue count;
 - report the detected destination subtitle track and added item count; if append returns without a measurable subtitle-track delta, stop and warn the user to inspect the timeline before retrying;
 - treat import failure as a handoff failure, not SRT generation failure.
 
 Resolve decides which subtitle track receives an appended SRT. Never claim that a requested track or style was preserved unless the before/after snapshot proves it. If Resolve is unavailable, keep the verified SRT and report that import was skipped or failed. Use `--media-pool-only` only when the user explicitly requests manual timeline placement.
 
 ## Recurring Bug Categories
+
+Generation: use a unique `--debug-dir` for each run. To avoid a second model pass, reuse the prior `asr_raw.json` with `--asr-cache-in`; `--asr-json` is output only. For reviewed unspoken text, use `--confirmed-exclusions` with exact source passages and reasons. Check both source-to-spoken audit and spoken-to-SRT conservation.
+
+Use `--accept-length-warning` only after reviewing every overlength line, and only when length is the sole warning.
 
 Read [references/splitting-regressions.md](references/splitting-regressions.md) when testing sentence splitting or when screenshots show broken phrases.
 

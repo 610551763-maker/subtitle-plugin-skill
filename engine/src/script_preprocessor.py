@@ -208,14 +208,19 @@ def preprocess_script(text: str, terms: TermManager, enabled: bool = True, max_c
             continue
         line = _strip_markdown_inline(line)
         line = terms.normalize_text(line)
+        for match in INLINE_BRACKET_RE.finditer(line):
+            removed_lines.append({"line": match.group(), "reason": "inline_bracket_note", "source_line": raw_line})
         line = INLINE_BRACKET_RE.sub("", line)
-        for segment in _split_line(line, terms, max_chars=max_chars):
+        segments = _split_line(line, terms, max_chars=max_chars)
+        if re.search(r"[？?]$", line) and segments:
+            segments[-1] += "？"
+        for segment in segments:
             cleaned = _clean_output_text(segment)
             if cleaned:
-                kept_segments.append(cleaned)
+                kept_segments.append(cleaned + ("？" if segment.endswith("？") else ""))
 
     kept_segments = _repair_protected_line_breaks(_merge_short_segments(kept_segments, max_len=max_chars), max_len=max_chars)
-    preprocessed = "\n".join(kept_segments)
+    preprocessed = "\n".join(segment.removesuffix("？") for segment in kept_segments)
     return _build_result(raw_text, preprocessed, removed_lines, raw_lines)
 
 
@@ -293,6 +298,7 @@ def _looks_like_heading(line: str) -> bool:
 
 
 def _strip_markdown_inline(line: str) -> str:
+    line = re.sub(r"\\(?=[.!%+_()\-])", "", line)
     line = re.sub(r"^\s*#{1,6}\s*", "", line)
     line = re.sub(r"^\s*[-*+]\s+", "", line)
     line = re.sub(r"`([^`]+)`", r"\1", line)
@@ -365,6 +371,13 @@ def _split_long_piece(piece: str, terms: TermManager, max_chars: int) -> list[st
 
 def _semantic_long_chunks(text: str, terms: TermManager, max_chars: int) -> list[str] | None:
     cleaned = _clean_output_text(text)
+    introduction = re.fullmatch(r"(.+?邀请了)((?:当时)?(?:还是|担任)(?:副总统|总统|总理|首相|部长)的[一-鿿]{2,5})(来.+)", cleaned)
+    if introduction:
+        return list(introduction.groups())
+    for boundary in ("APEC会议", "的同时"):
+        end = cleaned.find(boundary) + len(boundary)
+        if boundary in cleaned and 0 < end <= max_chars and len(cleaned[end:]) >= 4:
+            return [cleaned[:end], cleaned[end:]]
     protected_suffixes = (
         "干了件惊天动地的事",
         "猜亚马逊评论里的下一个字",
@@ -516,7 +529,7 @@ def _merge_short_segments(segments: list[str], min_len: int = 3, max_len: int = 
             if _display_len(_clean_output_text(candidate)) <= soft_max_len:
                 merged[-1] = candidate
                 continue
-        if merged and _must_keep_boundary(_clean_output_text(merged[-1]), cleaned_segment):
+        if merged and (merged[-1].endswith("？") or _must_keep_boundary(_clean_output_text(merged[-1]), cleaned_segment)):
             merged.append(segment)
             continue
         if merged and _is_short_object_fragment(cleaned_segment):
@@ -537,6 +550,9 @@ def _merge_short_segments(segments: list[str], min_len: int = 3, max_len: int = 
         merged.append(segment)
     index = 0
     while index < len(merged) - 1:
+        if merged[index].endswith("？") or (index > 0 and merged[index - 1].endswith("？") and _display_len(merged[index]) < min_len):
+            index += 1
+            continue
         current = _clean_output_text(merged[index])
         next_text = _clean_output_text(merged[index + 1])
         if _looks_like_parallel_list_pair(current, next_text):
@@ -568,6 +584,10 @@ def _repair_protected_line_breaks(segments: list[str], max_len: int) -> list[str
     while index < len(repaired) - 1:
         current = _clean_output_text(repaired[index])
         next_text = _clean_output_text(repaired[index + 1])
+        if current.endswith("的") and next_text.startswith("同时") and len(next_text) > 2:
+            repaired[index : index + 2] = [current + "同时", next_text[2:]]
+            index += 1
+            continue
         if _breaks_protected_phrase(current, next_text):
             candidate = f"{repaired[index]}{repaired[index + 1]}"
             if _display_len(_clean_output_text(candidate)) <= soft_max_len:

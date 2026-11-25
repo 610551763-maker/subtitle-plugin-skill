@@ -1,6 +1,6 @@
 # 字幕插件（subtitle-plugin）
 
-当前版本：`2026.11.05`
+当前版本：`2026.11.25`
 
 根据配音音频和对应稿件生成经过校验的SRT字幕，并在DaVinci Resolve运行时把最终字幕导入当前时间线。
 
@@ -14,7 +14,9 @@
 - 加强否定、介词、连词、动宾结构和专业名词保护。
 - 超过15字但无法安全断开的字幕会保留并进入人工检查。
 - 内置当前字幕引擎源码，不再依赖固定用户名和旧电脑上的绝对项目路径。
-- 自动导入达芬奇后会核对字幕轨数量变化，确认真正添加成功。
+- 检查最终SRT相邻字幕：称谓和人名不拆开，短问答不粘连，「……的同时」不拆开。
+- 保护Markdown导出的转义小数；用独立任务目录记录原稿排除项，并可复用已验证的逐词识别缓存。
+- 达芬奇按目标项目、时间线和预期字幕条数复核；不能核实上轨时不会自动重试。
 
 ## 文件结构
 
@@ -39,15 +41,22 @@ subtitle-plugin/
 
 ### 方法一：下载ZIP
 
-1. 下载仓库中的最新版ZIP文件。
-2. 解压后确认得到完整的`subtitle-plugin`文件夹。
+1. [下载最新版ZIP](https://github.com/610551763-maker/subtitle-plugin-skill/archive/refs/heads/main.zip)。
+2. 右键ZIP并选择「全部解压缩」。找到直接包含 `SKILL.md`、`VERSION` 和 `engine` 的文件夹，把它重命名为 `subtitle-plugin`。
 3. 将该文件夹复制到：
 
    ```text
    C:\Users\你的用户名\.codex\skills\subtitle-plugin
    ```
 
-4. 安装`engine/requirements.txt`中的Python依赖。已经安装并使用过旧版字幕插件的电脑一般无需重复安装。
+4. 确认 Windows 已安装 Python 3.12（64位）。在已安装的字幕插件文件夹打开 PowerShell，运行：
+
+   ```powershell
+   py -3.12 -m venv "$env:LOCALAPPDATA\subtitle-plugin\venv"
+   & "$env:LOCALAPPDATA\subtitle-plugin\venv\Scripts\python.exe" -m pip install -r .\engine\requirements-srt.txt
+   ```
+
+   第一次生成可能下载语音模型。默认用CPU，不要求安装CUDA。全量GUI依赖不属于生成SRT的必装项。
 5. 新建一个Codex对话，让Codex重新加载技能。
 
 ### 方法二：让Codex安装
@@ -75,7 +84,7 @@ subtitle-plugin/
 更新脚本会：
 
 1. 下载GitHub主分支最新版。
-2. 在同级目录保存旧版备份。
+2. 在技能目录之外保存旧版备份，避免将旧版识别为另一个技能。
 3. 验证`SKILL.md`、`VERSION`、字幕引擎和达芬奇导入脚本。
 4. 把旧版术语表和锚点另存为`*.user-backup.yaml`，不会静默丢失。
 5. 更新失败时自动恢复旧版。
@@ -128,7 +137,7 @@ $subtitle-plugin 生成SRT，验收通过后自动导入当前达芬奇时间线
 - 最终字幕与有效口播文案逐字一致。
 - 所有删除内容都有审计记录。
 - 超过15字的字幕已确认不存在更安全的断句位置。
-- 诊断为`PASS`且不存在漂移风险块。
+- 无漂移、漏字、坏断句等未解决问题；仅超长提示在逐条复核后可放行。
 
 ## 达芬奇自动导入
 
@@ -139,7 +148,7 @@ $subtitle-plugin 生成SRT，验收通过后自动导入当前达芬奇时间线
 1. 导入最终SRT到当前媒体池文件夹。
 2. 切换到剪辑页面并追加字幕。
 3. 对比导入前后的所有字幕轨。
-4. 只有检测到字幕条数增加才报告导入成功。
+4. 只有检测到新增条数和SRT一致才报告上轨成功。已存在同名媒体时停止，先查时间线，不能确认时不重试。
 
 字幕落入哪一条轨道由Resolve决定。插件会报告实际检测到的轨道和新增字幕数量。
 
@@ -153,7 +162,13 @@ $subtitle-plugin 生成SRT，验收通过后自动导入当前达芬奇时间线
 python -m unittest discover -s tests -p "test_*.py"
 ```
 
-当前版本应通过全部69项回归测试。
+## 命令行：复用识别和排除未口播内容
+
+正常生成时使用独立的 `--debug-dir` 并启用 `--diagnose`。只改断句或锚点时，将上一轮任务目录里的 `asr_raw.json` 传给 `--asr-cache-in`，本轮使用新的 `--debug-dir`。缓存需匹配音频SHA256和语言，且必须有逐词时间戳；旧版没有指纹的文件不直接复用。`--asr-json` 是输出参数。
+
+确认为未口播的内容用 `--confirmed-exclusions`，文件格式为 `[{"source":"原稿中的唯一原文","reason":"核对录音后确认未朗读"}]`。审计记录在 `source_exclusions.json`；结构清理记录在 `script_removed_lines.json`。
+
+单独导入时向 `scripts/import_to_resolve.py` 提供同一份SRT的 `--diagnosis`，可用 `--expected-project`、`--expected-timeline` 防止误导入。只在已经复核所有长句且这是唯一警告时使用 `--accept-length-warning`。
 
 ## 常见问题
 
