@@ -56,3 +56,32 @@ def diagnosis_allows_import(report: dict, accept_length_warning: bool = False) -
         accept_length_warning and report.get("status") == "WARNING"
         and report.get("warning_reasons") == ["semantic_over_max_chars"]
     )
+
+
+def apply_enumeration_review(text: str, path: str | None) -> tuple[str, list[dict]]:
+    """Apply exact, reviewed insertions of enumeration marks, never spoken edits."""
+    if not path:
+        return text, []
+    entries = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    if not isinstance(entries, list):
+        raise ValueError("Enumeration review must be a list of source/reviewed records.")
+    audit = []
+    for entry in entries:
+        source, reviewed = entry["source"], entry["reviewed"]
+        if (not isinstance(source, str) or not isinstance(reviewed, str) or not source.strip()
+                or text.count(source) != 1 or "\n" in source or "\r" in source
+                or reviewed.count("、") <= source.count("、")
+                or source.replace("、", "") != reviewed.replace("、", "")
+                or reviewed[0] == "、" or reviewed[-1] == "、" or "、、" in reviewed):
+            raise ValueError("Enumeration review requires unique source text and may only add internal 、 marks.")
+        i = 0
+        for char in reviewed:
+            if i < len(source) and char == source[i]:
+                i += 1
+            elif char != "、":
+                break
+        if i != len(source):
+            raise ValueError("Enumeration review cannot move or remove existing separators.")
+        text = text.replace(source, reviewed, 1)
+        audit.append({"source": source, "reviewed": reviewed})
+    return text, audit

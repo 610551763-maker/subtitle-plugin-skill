@@ -44,6 +44,8 @@ Use this checklist when validating subtitle line breaks.
 
 ## Bad Fragment Patterns
 
+- For a clear enumeration such as `筛完影院场次锁座结账`, review it as `筛完影院场次、锁座、结账`. Keep the separators between items in the same displayed cue; a natural cue break may serve as the separator. Audit punctuation-only corrections without altering any spoken text.
+
 - Check adjacent cues on the **actual SRT**, including manual edits. For `霍姆斯邀请了当时还是副总统的拜登来参观公司`, keep the title and name together: `霍姆斯邀请了 / 当时还是副总统的拜登 / 来参观公司`. A boundary edit must never remove the spoken `的`.
 - Keep `车门自动关上的同时 / 车窗会缓缓降下一半` intact at the conjunction; do not put `同时` into the next cue when it belongs to `的同时`.
 - If the source marks a question followed by a short independent answer, preserve the turn: `这四个字到底是谁先说出来的 / 红旗`.

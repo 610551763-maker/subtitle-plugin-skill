@@ -220,7 +220,8 @@ def preprocess_script(text: str, terms: TermManager, enabled: bool = True, max_c
                 kept_segments.append(cleaned + ("？" if segment.endswith("？") else ""))
 
     kept_segments = _repair_protected_line_breaks(_merge_short_segments(kept_segments, max_len=max_chars), max_len=max_chars)
-    preprocessed = "\n".join(segment.removesuffix("？") for segment in kept_segments)
+    # A separator is redundant only once its two items end up in distinct cues.
+    preprocessed = "\n".join(segment.removesuffix("？").strip("、") for segment in kept_segments)
     return _build_result(raw_text, preprocessed, removed_lines, raw_lines)
 
 
@@ -331,9 +332,18 @@ def _split_by_weak_punctuation(piece: str) -> list[str]:
     # is not a subtitle boundary, even when the enumeration is embedded in a
     # longer Chinese clause. Splitting here creates fragments such as
     # ``Dario`` / ``Daniela出走`` or ``就这样P6`` / ``P7逐渐...``.
-    if len(ASCII_ENUM_SEPARATOR_RE.findall(piece)) == piece.count("、"):
-        return [piece]
-    parts = [part.strip() for part in piece.split("、") if part.strip()]
+    protected = {index for match in ASCII_ENUM_SEPARATOR_RE.finditer(piece)
+                 for index in range(match.start(), match.end())}
+    parts = []
+    start = 0
+    for index, char in enumerate(piece):
+        if char == "、" and index not in protected:
+            # Keep the mark until short-segment merging is done. Otherwise
+            # rejoining the chunks can silently glue the list items together.
+            parts.append(piece[start:index + 1].strip())
+            start = index + 1
+    parts.append(piece[start:].strip())
+    parts = [part for part in parts if part.strip("、 ")]
     if len(parts) <= 1:
         return [piece]
     return parts

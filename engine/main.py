@@ -12,7 +12,7 @@ from src.char_timeline import build_char_timeline
 from src.diagnose import run_diagnosis
 from src.forced_aligner import align_script_to_asr_with_anchors, expand_asr_words_for_debug
 from src.io_loader import load_script
-from src.job_inputs import apply_exclusions, diagnosis_allows_import, load_timing_cache, sha256_file
+from src.job_inputs import apply_enumeration_review, apply_exclusions, diagnosis_allows_import, load_timing_cache, sha256_file
 from src.path_utils import get_resource_path
 from src.report_writer import build_report, write_report
 from src.script_preprocessor import PreprocessResult, preprocess_script
@@ -43,6 +43,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--asr-json", help="ASR JSON output path (not an input)")
     parser.add_argument("--asr-cache-in", help="Reuse verified word timings from a previous run")
     parser.add_argument("--confirmed-exclusions", help="JSON list with exact source text and reason for each reviewed removal")
+    parser.add_argument("--enumeration-review", help="JSON list of exact source/reviewed fragments for punctuation-only enumeration fixes")
     parser.add_argument("--accept-length-warning", action="store_true", help="Allow explicitly reviewed length-only warnings for Resolve import")
     parser.add_argument("--expected-project", default="", help="Expected Resolve project")
     parser.add_argument("--expected-timeline", default="", help="Expected Resolve timeline")
@@ -149,6 +150,7 @@ def main() -> None:
             asr_json_path=args.asr_json,
             asr_cache_in=args.asr_cache_in,
             exclusions_path=args.confirmed_exclusions,
+            enumeration_review_path=args.enumeration_review,
             batch_size=args.batch_size,
             vad_filter=not args.no_vad_filter,
             allow_segment_fallback=args.allow_segment_fallback,
@@ -198,6 +200,7 @@ def run_pipeline(
     log: Callable[[str], None] | None = None,
     asr_cache_in: str | None = None,
     exclusions_path: str | None = None,
+    enumeration_review_path: str | None = None,
 ) -> dict[str, object]:
     logger = log or (lambda message: None)
     base_dir = Path(__file__).resolve().parent
@@ -218,6 +221,8 @@ def run_pipeline(
     logger("正在读取稿件")
     source = load_script(script_path)
     raw_script, exclusions = apply_exclusions(source, exclusions_path)
+    raw_script, enumeration_edits = apply_enumeration_review(raw_script, enumeration_review_path)
+    write_json(job / "enumeration_review.json", {"input_sha256": sha256_file(script_path), "edits": enumeration_edits})
     write_json(job / "source_exclusions.json", {"input_sha256": sha256_file(script_path), "exclusions": exclusions})
     if not raw_script.strip():
         ensure_dir(debug_dir)
